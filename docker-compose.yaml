@@ -1,0 +1,30 @@
+version: "3.4"
+
+services:
+  aboutyou-cli:
+    build:
+      context: .
+      dockerfile: .docker/Dockerfile
+    env_file: .env
+    links:
+      - aboutyou-mysql:aboutyou-mysql
+    depends_on:
+      - aboutyou-mysql
+    volumes:
+      - .:/var/www/html:delegated
+
+  aboutyou-mysql:
+    container_name: aboutyou-mysql
+    image: mysql:8.0
+    command: '--default-authentication-plugin=mysql_native_password'
+    environment:
+      MYSQL_DATABASE: aboutyou_php_coding_challenge
+      MYSQL_ROOT_PASSWORD: secret
+    ports:
+      - 13311:3306
+    volumes:
+      - aboutyou_mysql_data:/var/lib/mysql
+
+volumes:
+  aboutyou_mysql_data:
+    driver: local
