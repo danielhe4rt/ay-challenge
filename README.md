@@ -2,11 +2,12 @@
 
 This is a test project within our technical recruiting process.
 
-Please provide your solution to the following tasks within 7 calendar days.
+Please provide your solution by creating a pull request **against the fork you created** (and not against the repository
+you forked from) and grant access to the github users that tech recruiting asked you to invite.
+
 In doubt of requirements clarification just send an email with your questions.
 
-After finishing the tasks, please share your results with us by providing a link to your zipped solution without 
-composer dependencies (you might send us a Dropbox link for example).
+After finishing the tasks, please let the tech recruiting team now, so that they can trigger the next steps.
 
 Make sure your results are not being indexed publicly (e.g. no github, no public blog post...).
 
