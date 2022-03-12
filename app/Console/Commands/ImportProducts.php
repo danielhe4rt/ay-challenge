@@ -2,77 +2,123 @@
 
 namespace App\Console\Commands;
 
-use Exception;
+use App\Models\Product;
+use App\Repositories\ProductRepository;
+use App\Transformers\Imports\ImportedProductTransformer;
+use App\Transformers\Products\ProductModelTransformer;
+use Generator;
 use Illuminate\Console\Command;
-use PDO;
-use PDOException;
+use Illuminate\Support\Arr;
+
 
 class ImportProducts extends Command
 {
-    /** @var string */
-    protected $signature = 'import:products';
+    protected $signature = 'import:products {filePath}';
 
-    /** @var string */
     protected $description = 'Imports a merchant\'s products into our database for further processing';
 
-    public function __construct()
+    private ProductRepository $productRepository;
+
+    public function __construct(ProductRepository $repository)
     {
         parent::__construct();
+        $this->productRepository = $repository;
     }
 
-    public function handle()
+    public function handle(): int
     {
-        $contents = file_get_contents('products1.csv');
-        $lines = explode("\n", $contents);
+        $baseMemory = memory_get_usage();
+        $this->info('Product Import Script - Init');
 
-        $i = 0;
+        $currentProductIds = [];
+        $filePath = $this->argument('filePath');
 
-        foreach ($lines as $line) {
+        foreach ($this->getRawProduct($filePath) as $product) {
+            $product = app(ImportedProductTransformer::class)->handle($product);
+            $this->handleProduct($product);
+            $this->info(sprintf(
+                'Product #%s processed successfully. (Memory Usage: %s)',
+                $product['product_id'],
+                memory_get_usage() - $baseMemory
+            ));
 
-            $i++;
-
-            $fields = explode(';', $line);
-
-            $pdo = new PDO('mysql:dbname=aboutyou_php_coding_challenge;host=aboutyou-mysql;port=3306', 'root', 'secret');
-
-            // Create table if it does not exist
-            try {
-                $query = $pdo->prepare("SELECT COUNT(*) AS c from products");
-                $query->execute();
-            } catch (PDOException $e) {
-                if ($e->getCode() === '42S02') {
-                    $query = $pdo->prepare("
-                        CREATE TABLE `products` (
-                            `id` int(11) unsigned NOT NULL AUTO_INCREMENT,
-                            `name` varchar(255) DEFAULT NULL,
-                            `in_stock` tinyint(1) DEFAULT NULL,
-                            `price` decimal(7,2) DEFAULT NULL,
-                            PRIMARY KEY (`id`)
-                        ) ENGINE=InnoDB DEFAULT CHARSET=utf8;");
-                    $query->execute();
-                }
+            if (!in_array($product['product_id'], $currentProductIds)) {
+                $currentProductIds[] = $product['product_id'];
             }
-
-            // Skip header row
-            if ($i === 1) {
-                continue;
-            }
-
-            try {
-                $query = $pdo->prepare("SELECT COUNT(*) AS c from products WHERE id=?");
-                $result = $query->execute([$fields[0]]);
-                if ($query->rowCount()) {
-                    $pdo->query('DELETE FROM products WHERE id = "' . $fields[0] . '"');
-                    print('Deleted product which already existed to recreate it.');
-                }
-
-                $query = $pdo->prepare('INSERT INTO products (id, name, in_stock, price) VALUES (?, ?, ?, ?)');
-                $result = $query->execute([$fields[0], ($fields[4] ?? ''), (($fields[12] ?? '') == '"in stock"' ? 1 : 0), ($fields[166] ?? '')]);
-            } catch (Exception $e) {}
-
-            // TODO: Remove products which do no longer exist in the feed from the database.
         }
 
-        die('Updated ' . $i . ' products.');
+        $this->deleteOutdatedProducts($currentProductIds);
+        $this->info(sprintf(
+            'Product Import Script - Done (%s product/s on this batch)',
+            count($currentProductIds)
+        ));
+        return self::SUCCESS;
+    }
+
+    private function handleProduct(array $productPayload): void
+    {
+        $product = $this->productRepository->find($productPayload['product_id'], ['variations']);
+
+        $productPayload = app(ProductModelTransformer::class)->handle($productPayload);
+        if (!$product) {
+            $this->productRepository->create($productPayload);
+            return;
+        }
+
+        $hasVariation = Arr::first(
+            $product->variations->toArray(),
+            fn($variation) => $variation['id'] == $productPayload['variation']['id']
+        );
+
+        if (!$hasVariation) {
+            $this->productRepository->createVariation($product->id, $productPayload['variation']);
+            return;
+        }
+
+        $this->productRepository->update(
+            $product->id,
+            $productPayload,
+            $this->changedFields($product->toArray(), $productPayload)
+        );
+    }
+
+    private function changedFields(array $currentProductFields, array $productPayload): array
+    {
+        $currentProduct = Arr::only($currentProductFields, ['name']);
+        $payloadProduct = Arr::only($productPayload, ['name']);
+
+        $selectedVariation = Arr::first(
+            $currentProductFields['variations'],
+            fn($variation) => $variation['id'] == $productPayload['variation']['id']
+        );
+        $currentVariation = Arr::only($selectedVariation, ['name']);
+        $variationPayload = Arr::only($productPayload['variation'], ['ean', 'data']);
+
+        return [
+            'isProductChanged' => $currentProduct != $payloadProduct,
+            'isVariationChanged' => $currentVariation != $variationPayload
+        ];
+    }
+
+    private function deleteOutdatedProducts(array $products): void
+    {
+        $this->productRepository->deleteWhereIdsNotIn($products);
+    }
+
+    private function getRawProduct($file): Generator
+    {
+        $fileStream = fopen($file, 'r');
+        $header = false;
+        try {
+            while (($line = fgetcsv($fileStream, 4068, ';'))) {
+                if(!$header) {
+                    $header = true;
+                    continue;
+                }
+                yield $line;
+            }
+        } finally {
+            fclose($fileStream);
+        }
     }
 }
