@@ -4,14 +4,26 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Product extends Model
 {
     use HasFactory;
 
-    protected $table = 'products';
+    public $incrementing = false;
 
     protected $fillable = [
-        'variant_id', 'product_id', 'name', 'in_stock', 'price', 'ean'
+        'id', 'name', 'in_stock', 'price',
     ];
+
+    protected $table = 'products';
+
+    protected $casts = [
+        'id' => 'int'
+    ];
+
+    public function variations(): HasMany
+    {
+        return $this->hasMany(Variation::class);
+    }
 }

@@ -15,8 +15,6 @@ class CreateProductsTable extends Migration
     {
         Schema::create('products', function (Blueprint $table) {
             $table->id();
-            $table->string('variant_id');
-            $table->string('ean');
             $table->string('name', 255);
             $table->boolean('in_stock')->default(false);
             $table->integer('price')->default(0);
