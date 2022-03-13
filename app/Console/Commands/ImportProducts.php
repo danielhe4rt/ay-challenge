@@ -35,6 +35,7 @@ class ImportProducts extends Command
 
         foreach ($this->getRawProduct($filePath) as $product) {
             $product = app(ImportedProductTransformer::class)->handle($product);
+
             $this->handleProduct($product);
             $this->info(sprintf(
                 'Product #%s processed successfully. (Memory Usage: %s)',
@@ -60,6 +61,8 @@ class ImportProducts extends Command
         $product = $this->productRepository->find($productPayload['product_id'], ['variations']);
 
         $productPayload = app(ProductModelTransformer::class)->handle($productPayload);
+
+
         if (!$product) {
             $this->productRepository->create($productPayload);
             return;
@@ -74,7 +77,6 @@ class ImportProducts extends Command
             $this->productRepository->createVariation($product->id, $productPayload['variation']);
             return;
         }
-
         $this->productRepository->update(
             $product->id,
             $productPayload,
@@ -84,8 +86,8 @@ class ImportProducts extends Command
 
     private function changedFields(array $currentProductFields, array $productPayload): array
     {
-        $currentProduct = Arr::only($currentProductFields, ['name']);
-        $payloadProduct = Arr::only($productPayload, ['name']);
+        $currentProduct = Arr::only($currentProductFields, ['name', 'in_stock', 'price']);
+        $payloadProduct = Arr::only($productPayload, ['name', 'in_stock', 'price']);
 
         $selectedVariation = Arr::first(
             $currentProductFields['variations'],

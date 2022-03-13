@@ -11,7 +11,8 @@ class ProductModelTransformer implements ArrayTransformerContract
         return [
             'id' => $payload['product_id'],
             'name' => $payload['name'],
-            'in_stock' => false,
+            'in_stock' => $payload['in_stock'],
+            'price' => $payload['price'],
             'variation' => [
                 'id' => $payload['variant_id'],
                 'ean' => $payload['ean'],

@@ -22,12 +22,12 @@ class ImportedProductTransformer implements ArrayTransformerContract
 
     private function transformVariantIdentifier(array $payload): int
     {
-        return $payload[0];
+        return (int)$payload[0];
     }
 
     private function transformProductIdentifier(array $payload): int
     {
-        return $payload[1];
+        return (int)$payload[1];
     }
 
     private function transformBarCode(array $payload): string
@@ -47,7 +47,7 @@ class ImportedProductTransformer implements ArrayTransformerContract
 
     private function transformBasePrice(array $payload): int
     {
-        return ((float)$payload[166]) * 100;
+        return (int)((float)($payload[166]) * 100);
     }
 
     private function transformSalesPrice(array $payload): string
