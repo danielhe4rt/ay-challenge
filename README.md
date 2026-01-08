@@ -88,3 +88,102 @@ product.
 
 In this README.md write a few sentences about how we could process the products from the feed faster - assume there 
 would be a few hundred thousand rows! Think about query optimization, parallelization, caching etc.
+
+## Resolution
+
+### Prologue
+
+When you start to think about E-commerce as a Developer, you're probably always going to think on how many data the 
+application 
+will deal daily. Based on that, you have to figure out how to scale and optimize as soon as possible because if not 
+you're going to have a EXPENSIVE problem in the future.
+
+### Database Model
+
+First, let's figure out about how to model the database. Since we have a lot of different products, with different 
+EAN (barcodes) and variations on colors, we have to think about how to scale all this data.
+
+A product SHOULD HAVE at least one variation since we're receiving data from a clothes e-commerce, so when you 
+register a new product you will register also a variation:
+
+```
+table: products
+id: int
+name: string
+base_price: string
+in_stock: bool
+    
+table: product_variations
+id: int (variant_id)
+product_id: int 
+ean: string|int
+price: int
+data: json (item characteristics)
+```
+
+### It's all about MONEY(PHP)
+
+We shouldn't use Decimal or Float numbers to handle numbers since we can lose a few cents, and no one likes to lose 
+their money.
+
+"If I had a dime for every time I've seen someone use FLOAT to store currency, I'd have $999.997634" -- Bill Karwin
+
+There's a library called [MoneyPHP](https://github.com/moneyphp/money) that implement a Value Object for monetary 
+transactions, so you can do all the math without worry in lose anything.
+
+
+### Speed it UP! (Part 1)
+
+One thing that really bothered me is the **file_get_contents()** method call. Well, it's fine for small files (1k ~ 
+100mb) loaded in memory, since this method will drag all the data inside a variable. But we are talking about scale 
+the application without break anything, right?
+
+First, I like the idea of implement pointers with **fopen** and generators to make easier and readable 
+implementation of pointers. An iterator "boilerplate" that helps you to improve loops implementation.
+
+```php
+function getRawProduct($file): Generator
+{
+    $fileStream = fopen($file, 'r');
+    $header = false;
+    try {
+        while (($line = fgetcsv($fileStream, 4068, ';'))) {
+            if(!$header) {
+                $header = true;
+                continue;
+            }
+            yield $line;
+        }
+    } finally {
+        fclose($fileStream);
+    }
+}
+```
+
+### Speed it UP! (Part 2)
+
+On the base project, there's a few questions that I saw on the Import Command related to querying: 
+
+- Why I have a new PDO MySQL call on every batch?
+- Why I have to check if a table exists?
+- Why on every batch I have to erase all my database rows?
+- How to use the in memory products to check the availability of an update query?
+
+Basic understanding about the framework and applies everything into the project using Eloquent and Migrations. 
+Thinking about how to update data, I have 1 Repository call to find my product and using this same call (if the 
+product exists), I just have to verify if both payload has any difference and then run an update query.   
+
+### Speed it UP! (DEV)
+
+I had an "issue" when the testing part came, because I had only one file to test. Then I applied an argument to 
+point where the file is, and it helped me to create more cases. 
+
+Also, I tried to minimize the memory leak on this Import Command since the idea is to be faster and cleaner. There's 
+a insignificant amount of leak until now, but probably I'll try to fix it later.
+
+### Final Considerations
+
+This project brings me some challenges that I miss in a while. Memory Management, Clean Code and some SOLID principles was one of the things that I looked for here.
+I never studied parallelization on PHP so probably it gonna miss some value since we want to process tons of data but this will be my next study topic.
+Also I did more implementations (that was not ordered so if I get some penality on this part that's ok) since I have this weekend to play with the project and I liked the proposal and probably will do more implementations based on this CSV or even a full project on my full time.
+Thanks for the opportunity!
